@@ -6,7 +6,14 @@ Script Purpose:
     This stored procedure loads data into the 'bronze' schema from external CSV files.
     It performs the following actions:
     - Truncates the bronze tables before loading data.
-    - Uses the `COPY` command to load bulk data from csv Files to bronze tables.
+    - Uses the `COPY` command to load bulk data from CSV files into bronze tables.
+    - Reports the number of rows loaded and the time taken for each table,
+      plus the start time, end time and total duration of the whole run.
+    - Tracks which table is currently loading, so that any failure can be traced
+      to a specific step.
+    - On failure, prints the SQLSTATE, message, detail and context, then re-raises
+      the original error so the caller (psql, Airflow, a scheduler) sees the run
+      as failed.
 
 Parameters:
     None.
@@ -16,13 +23,18 @@ Usage Example:
     CALL bronze.load_bronze();
 
 Note:
-    - The FROM paths point to 'C:/Users/ThinkPad/Desktop/SQL_DE/SQL_DW_Medallion_Project/source'
+    - The FROM paths point to 'C:/Users/ThinkPad/Desktop/SQL_DE/SQL_DW_Medallion_Project/source_*'
       This is the local location where my datasets are saved.
     - The load is all-or-nothing: A procedure with an EXCEPTION block runs inside a subtransaction,
       so if any step fails, the TRUNCATE and COPY statements from earlier steps are rolled back too.
       The bronze tables keep their previous data rather than ending up half-loaded.
+    - The procedure is safe to rerun: each table is truncated before it is loaded,
+      so running it again after a failure never creates duplicate rows.
+    - Progress and errors are reported with RAISE NOTICE, which is only visible in the
+      current session. A permanent load log is not part of this procedure.
 ===============================================================================
 */
+
 CREATE OR REPLACE PROCEDURE bronze.load_bronze()
 LANGUAGE plpgsql
 AS $$
